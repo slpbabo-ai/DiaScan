@@ -1,0 +1,34 @@
+#include <windows.h>
+#include "resource.h"
+
+1 RT_MANIFEST "app.manifest"
+IDI_APP_ICON ICON "app.ico"
+IDR_RUNTIME_ZIP RCDATA "/var/tmp/winbuild/diascan_payload_v2.zip"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     1,2,0,0
+PRODUCTVERSION  1,2,0,0
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041204b0"
+        BEGIN
+            VALUE "CompanyName",      "DiaScan\0"
+            VALUE "FileDescription",  "DiaScan - Multi-Phone ADB Diamond Monitor\0"
+            VALUE "FileVersion",      "1.2.0.0\0"
+            VALUE "InternalName",     "DiaScan.exe\0"
+            VALUE "OriginalFilename", "DiaScan.exe\0"
+            VALUE "ProductName",      "DiaScan\0"
+            VALUE "ProductVersion",   "1.2.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0412, 1200
+    END
+END

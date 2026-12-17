@@ -1,0 +1,25 @@
+# Build output
+*.exe
+*.o
+*.dll
+*.a
+*.zip
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Runtime
+templates/
+DiaScan_config.json
+DiaScan_config.json.bak
+DiaScan_config.json.tmp
+
+# Logs
+*.log
