@@ -9,9 +9,10 @@
 #include <winhttp.h>
 #pragma comment(lib, "winhttp.lib")
 
+#include "version_auto.h"
+
 namespace {
 
-constexpr const char* kAppVersion = "1.20";
 constexpr const char* kGitHubOwner = "slpbabo-ai";
 constexpr const char* kGitHubRepo = "DiaScan";
 
@@ -33,7 +34,7 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
     outTagName.clear();
     outDownloadUrl.clear();
 
-    HINTERNET hSession = WinHttpOpen(L"DiaScan/1.20", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    HINTERNET hSession = WinHttpOpen(APP_USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {
         outErr = "WinHttpOpen 실패";
@@ -123,7 +124,7 @@ bool IsNewerVersion(const std::string& remote, const std::string& local) {
 bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOut) {
     errOut.clear();
 
-    HINTERNET hSession = WinHttpOpen(L"DiaScan/1.20", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    HINTERNET hSession = WinHttpOpen(APP_USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {
         errOut = "WinHttpOpen 실패";
@@ -351,11 +352,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
     // ---- 자동업데이트 확인 ----
     std::string tagName, downloadUrl, err;
+    bool checkForUpdate = false;
+    std::string latestVersion;
     FetchLatestReleaseInfo(tagName, downloadUrl, err);
-    if (!tagName.empty() && !downloadUrl.empty() && IsNewerVersion(tagName, kAppVersion)) {
+    if (!tagName.empty() && !downloadUrl.empty() && IsNewerVersion(tagName, APP_VERSION_STRING)) {
+        checkForUpdate = true;
+        latestVersion = tagName;
+
         int choice = MessageBoxW(nullptr,
             Utf8ToWide(std::string("새 버전(" + tagName + ")이(가) 있습니다.\n"
-                                   "현재 버전: " + std::string(kAppVersion) + "\n\n"
+                                   "현재 버전: " + std::string(APP_VERSION_STRING) + "\n\n"
                                    "지금 다운로드하여 업데이트하시겠습니까?")).c_str(),
             L"DiaScan 업데이트", MB_YESNO | MB_ICONINFORMATION);
         if (choice == IDYES) {
@@ -374,5 +380,5 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         // 네트워크 오류 등은 무시하고 계속 진행 (콘솔에만 출력)
     }
 
-    return RunDiaScanGui(hInstance, nCmdShow, runtimeDir);
+    return RunDiaScanGui(hInstance, nCmdShow, runtimeDir, GuiShotMode::None, L"", L"", checkForUpdate, latestVersion);
 }

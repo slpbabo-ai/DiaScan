@@ -12,6 +12,9 @@ fi
 
 python3 generate_icon.py src/app.ico
 
+# ---- 자동 버전 생성 ----
+./generate_version.sh
+
 OBJ_DIR="/var/tmp/winbuild/objs"
 mkdir -p "${OBJ_DIR}"
 

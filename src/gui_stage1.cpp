@@ -3,6 +3,7 @@
 #include "image_proc.h"
 #include "ocr_engine.h"
 #include "adb_scrcpy.h"
+#include "version_auto.h"
 
 #include <commctrl.h>
 #include <commdlg.h>
@@ -197,6 +198,10 @@ struct DiaScanApp {
     int scanDoneCount = 0;
     int scanTotalCount = 0;
     int scanSuccessCount = 0;
+
+    // 자동업데이트 상태
+    bool updateAvailable = false;
+    std::string latestVersion;
 
     int detailRowIdx = -1;
     std::string detailSerial;
@@ -3227,7 +3232,9 @@ int RunDiaScanGui(
     const std::wstring& runtimeDir,
     GuiShotMode shotMode,
     const std::wstring& demoImgPath,
-    const std::wstring& outShotPath
+    const std::wstring& outShotPath,
+    bool checkForUpdate,
+    const std::string& latestVersion
 ) {
     INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_WIN95_CLASSES | ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES };
     InitCommonControlsEx(&icc);
@@ -3236,6 +3243,14 @@ int RunDiaScanGui(
     g_app = &app;
     app.hInst = hInstance;
     app.runtimeDir = runtimeDir;
+
+    // 업데이트 상태 적용
+    app.updateAvailable = checkForUpdate;
+    app.latestVersion = latestVersion;
+
+    app.shotMode = shotMode;
+    app.demoImgPath = demoImgPath;
+    app.outShotPath = outShotPath;
     app.shotMode = shotMode;
     app.demoImgPath = demoImgPath;
     app.outShotPath = outShotPath;
@@ -3283,8 +3298,14 @@ int RunDiaScanGui(
     regCls(L"DiaScanSheetModalCls", SheetModalProc,   app.brBg);
     regCls(L"DiaScanHighlightCls", HighlightOverlayProc, nullptr);
 
+    // 창 제목: 업데이트 가능 시 표시
+    std::wstring mainTitle = APP_WINDOW_TITLE;
+    if (app.updateAvailable) {
+        mainTitle += L" [새 버전 " + Utf8ToWide(app.latestVersion) + L"]";
+    }
+
     app.hwndMain = CreateWindowExW(
-        0, L"DiaScanMainWndCls", L"DiaScan v1.19",
+        0, L"DiaScanMainWndCls", mainTitle.c_str(),
         WS_OVERLAPPEDWINDOW | WS_CAPTION | WS_SYSMENU,
         CW_USEDEFAULT, CW_USEDEFAULT, 960, 560,
         nullptr, nullptr, hInstance, nullptr

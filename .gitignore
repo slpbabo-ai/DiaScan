@@ -23,3 +23,6 @@ DiaScan_config.json.tmp
 
 # Logs
 *.log
+
+# Auto-generated version header (생성 시마다 변경되므로 커밋 제외)
+src/version_auto.h
