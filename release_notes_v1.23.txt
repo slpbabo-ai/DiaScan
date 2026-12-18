@@ -1,0 +1,12 @@
+DiaScan v1.23 릴리스
+
+- 자동업데이트 에러 코드 상세 표시 (WinHttpOpenRequest/SendRequest/ReceiveResponse 실패 시 WinHTTP 에러 코드 포함)
+- TLS 1.2 이상 보안 프로토콜 설정 추가 (GitHub API 접속 안정성 개선)
+- 중복 User-Agent 헤더 제거
+- NumPad '+' 키: 선택된 기기 scrcpy 창 전체화면 ↔ 원래 크기 토글 (최소화 상태에서도 즉시 적용)
+- 창 제목에 새 버전 표시: 업데이트 가능 시 "[새 버전 X.X]" 추가
+- 템플릿 매칭 OCR 기본 비활성화 (Tesseract만 사용)
+- 데이터 신뢰성 4가지 수정 (OCR 검증, 상세 창 덮어쓰기 방지, 실패 표시 강화, 2회 연속 확인 로직)
+- 구글 시트 연동, 창 최대화 버튼, 다이아 변동 표시
+
+다운로드: https://github.com/slpbabo-ai/DiaScan/releases/download/v1.23/DiaScan.exe

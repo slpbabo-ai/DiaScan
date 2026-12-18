@@ -41,6 +41,13 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
         return "";
     }
 
+    // TLS 1.2 이상 보안 프로토콜 설정 (GitHub API 접속 필수)
+    DWORD dwProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 |
+                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1 |
+                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1;
+    WinHttpSetOption(hSession, WINHTTP_OPTION_SECURE_PROTOCOLS,
+                     &dwProtocols, sizeof(dwProtocols));
+
     std::wstring apiUrl = L"https://api.github.com/repos/" +
                           Utf8ToWide(kGitHubOwner) + L"/" +
                           Utf8ToWide(kGitHubRepo) + L"/releases/latest";
@@ -50,26 +57,26 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
                                             WINHTTP_DEFAULT_ACCEPT_TYPES,
                                             WINHTTP_FLAG_SECURE);
     if (!hConnect) {
+        DWORD errCode = GetLastError();
         WinHttpCloseHandle(hSession);
-        outErr = "WinHttpOpenRequest 실패";
+        outErr = "WinHttpOpenRequest 실패 (코드 " + std::to_string(errCode) + ")";
         return "";
     }
 
-    // GitHub API는 User-Agent 필수
-    WinHttpAddRequestHeaders(hConnect, L"User-Agent: DiaScan", -1L, WINHTTP_ADDREQ_FLAG_ADD);
-
     if (!WinHttpSendRequest(hConnect, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                             WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
+        DWORD errCode = GetLastError();
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        outErr = "WinHttpSendRequest 실패";
+        outErr = "WinHttpSendRequest 실패 (코드 " + std::to_string(errCode) + ")";
         return "";
     }
 
     if (!WinHttpReceiveResponse(hConnect, nullptr)) {
+        DWORD errCode = GetLastError();
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        outErr = "WinHttpReceiveResponse 실패";
+        outErr = "WinHttpReceiveResponse 실패 (코드 " + std::to_string(errCode) + ")";
         return "";
     }
 
@@ -139,6 +146,13 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
         return false;
     }
 
+    // TLS 1.2 이상 보안 프로토콜 설정
+    DWORD dwProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 |
+                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1 |
+                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1;
+    WinHttpSetOption(hSession, WINHTTP_OPTION_SECURE_PROTOCOLS,
+                     &dwProtocols, sizeof(dwProtocols));
+
     // URL 파싱 (간단: https://github.com/.../download/...)
     URL_COMPONENTSW urlComp = {};
     urlComp.dwStructSize = sizeof(urlComp);
@@ -154,8 +168,9 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
 
     HINTERNET hConnect = WinHttpConnect(hSession, urlComp.lpszHostName, urlComp.nPort, 0);
     if (!hConnect) {
+        DWORD errCode = GetLastError();
         WinHttpCloseHandle(hSession);
-        errOut = "WinHttpConnect 실패";
+        errOut = "WinHttpConnect 실패 (코드 " + std::to_string(errCode) + ")";
         return false;
     }
 
@@ -172,7 +187,10 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
     if (!hRequest) {
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        errOut = "WinHttpOpenRequest 실패";
+        DWORD errCode = GetLastError();
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        errOut = "WinHttpOpenRequest 실패 (코드 " + std::to_string(errCode) + ")";
         return false;
     }
 
@@ -180,18 +198,20 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
 
     if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                             WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
+        DWORD errCode = GetLastError();
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        errOut = "WinHttpSendRequest 실패";
+        errOut = "WinHttpSendRequest 실패 (코드 " + std::to_string(errCode) + ")";
         return false;
     }
 
     if (!WinHttpReceiveResponse(hRequest, nullptr)) {
+        DWORD errCode = GetLastError();
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        errOut = "WinHttpReceiveResponse 실패";
+        errOut = "WinHttpReceiveResponse 실패 (코드 " + std::to_string(errCode) + ")";
         return false;
     }
 
