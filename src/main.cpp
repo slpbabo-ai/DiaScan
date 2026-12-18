@@ -111,11 +111,19 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
     return body;
 }
 
+// "v" 접두사 제거 후 비교 (GitHub 태그는 "v1.21" 형태)
+static std::string StripVersionPrefix(const std::string& v) {
+    if (!v.empty() && v[0] == 'v') return v.substr(1);
+    return v;
+}
+
 bool IsNewerVersion(const std::string& remote, const std::string& local) {
     // 간단한 비교: "1.21" > "1.20"
+    std::string r = StripVersionPrefix(remote);
+    std::string l = StripVersionPrefix(local);
     int r1 = 0, r2 = 0, l1 = 0, l2 = 0;
-    sscanf(remote.c_str(), "%d.%d", &r1, &r2);
-    sscanf(local.c_str(), "%d.%d", &l1, &l2);
+    sscanf(r.c_str(), "%d.%d", &r1, &r2);
+    sscanf(l.c_str(), "%d.%d", &l1, &l2);
     if (r1 != l1) return r1 > l1;
     return r2 > l2;
 }
@@ -377,7 +385,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
             }
         }
     } else if (!err.empty()) {
-        // 네트워크 오류 등은 무시하고 계속 진행 (콘솔에만 출력)
+        MessageBoxW(nullptr,
+            Utf8ToWide("자동업데이트 확인 실패: " + err).c_str(),
+            L"DiaScan 업데이트", MB_OK | MB_ICONWARNING);
     }
 
     return RunDiaScanGui(hInstance, nCmdShow, runtimeDir, GuiShotMode::None, L"", L"", checkForUpdate, latestVersion);
