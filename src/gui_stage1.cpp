@@ -651,9 +651,11 @@ void ToggleMaximizeScrcpyWindow(int row) {
     HWND hw = chk.hwnd;
     DWORD err = 0;
 
-    // 최소화 상태면 먼저 복원
+    // 최소화 상태면 먼저 복원 후 바로 최대화 시도
     bool wasIconic = IsIconic(hw) != FALSE;
-    if (wasIconic) SendSysCommandToWindow(hw, SC_RESTORE, err);
+    if (wasIconic) {
+        if (!SendSysCommandToWindow(hw, SC_RESTORE, err)) ShowWindow(hw, SW_RESTORE);
+    }
 
     // 이미 최대화 상태면 원래 크기로 되돌림 (방금 최소화에서 복원한 경우는 제외)
     if (!wasIconic && IsZoomed(hw)) {
@@ -667,6 +669,10 @@ void ToggleMaximizeScrcpyWindow(int row) {
         if (!sent && err == ERROR_ACCESS_DENIED) {
             SetMainStatus("[" + serial + "] 최대화 실패: scrcpy 창이 관리자 권한으로 실행 중입니다. DiaScan도 '관리자 권한으로 실행'해 주세요.");
             return;
+        }
+        if (!IsZoomed(hw)) {
+            // SC_MAXIMIZE가 먹히지 않으면 ShowWindow로 재시도 (최소화→최대화 직전 케이스)
+            ShowWindow(hw, SW_MAXIMIZE);
         }
         if (!IsZoomed(hw)) {
             WINDOWPLACEMENT wp{};
