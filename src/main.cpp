@@ -105,12 +105,12 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
         return "";
     }
 
-    // HTTP 상태 코드 확인
-    DWORD dwStatusCode = 0;
-    DWORD dwStatusSize = sizeof(dwStatusCode);
+    // HTTP 상태 코드 확인 (문자열 버퍼 사용)
+    wchar_t szStatusCode[16] = {0};
+    DWORD dwStatusSize = sizeof(szStatusCode) / sizeof(szStatusCode[0]);
     if (!WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE,
                              WINHTTP_HEADER_NAME_BY_INDEX,
-                             &dwStatusCode, &dwStatusSize, WINHTTP_NO_HEADER_INDEX)) {
+                             szStatusCode, &dwStatusSize, WINHTTP_NO_HEADER_INDEX)) {
         DWORD errCode = GetLastError();
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
@@ -119,11 +119,12 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
         return "";
     }
 
-    if (dwStatusCode != 200) {
+    int statusCode = _wtoi(szStatusCode);
+    if (statusCode != 200) {
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        outErr = "GitHub API HTTP 상태 코드: " + std::to_string(dwStatusCode);
+        outErr = "GitHub API HTTP 상태 코드: " + std::to_string(statusCode);
         return "";
     }
 
@@ -332,12 +333,12 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
         return false;
     }
 
-    // HTTP 상태 코드 확인
-    DWORD dwStatusCode = 0;
-    DWORD dwStatusSize = sizeof(dwStatusCode);
+    // HTTP 상태 코드 확인 (문자열 버퍼 사용)
+    wchar_t szStatusCode[16] = {0};
+    DWORD dwStatusSize = sizeof(szStatusCode) / sizeof(szStatusCode[0]);
     if (!WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE,
                              WINHTTP_HEADER_NAME_BY_INDEX,
-                             &dwStatusCode, &dwStatusSize, WINHTTP_NO_HEADER_INDEX)) {
+                             szStatusCode, &dwStatusSize, WINHTTP_NO_HEADER_INDEX)) {
         DWORD errCode = GetLastError();
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
@@ -346,11 +347,12 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
         return false;
     }
 
-    if (dwStatusCode != 200) {
+    int statusCode = _wtoi(szStatusCode);
+    if (statusCode != 200) {
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        errOut = "다운로드 HTTP 상태 코드: " + std::to_string(dwStatusCode);
+        errOut = "다운로드 HTTP 상태 코드: " + std::to_string(statusCode);
         return false;
     }
 
