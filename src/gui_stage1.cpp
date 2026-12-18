@@ -636,61 +636,60 @@ bool SendSysCommandToWindow(HWND hw, WPARAM cmd, DWORD& lastErr) {
 // ============================================================================
 void ToggleMaximizeScrcpyWindow(int row) {
     if (!g_app) return;
-    if (row < 0 || row >= (int)g_app->cfg.phones.size()) {
-        SetMainStatus("창을 최대화할 기기를 목록에서 먼저 선택해 주세요.");
+
+    if (row < 0 ||
+        row >= (int)g_app->cfg.phones.size()) {
+        SetMainStatus("기기를 먼저 선택해 주세요.");
         return;
     }
-    const std::string serial = g_app->cfg.phones[row].serial;
 
-    ScrcpyWindowCheck chk = CheckScrcpyWindowForSerial(serial, 0);
-    if (!chk.found || !chk.hwnd || !IsWindow(chk.hwnd)) {
-        SetMainStatus("[" + serial + "] 기기에 매칭되는 실행 중 scrcpy 창을 찾지 못했습니다.");
+    const std::string serial =
+        g_app->cfg.phones[row].serial;
+
+    ScrcpyWindowCheck chk =
+        CheckScrcpyWindowForSerial(serial, 0);
+
+    if (!chk.found ||
+        !chk.hwnd ||
+        !IsWindow(chk.hwnd)) {
+        SetMainStatus(
+            "[" + serial +
+            "] scrcpy 창을 찾지 못했습니다."
+        );
         return;
     }
 
     HWND hw = chk.hwnd;
-    DWORD err = 0;
 
-    // 최소화 상태면 먼저 복원 후 바로 최대화 시도
-    bool wasIconic = IsIconic(hw) != FALSE;
-    if (wasIconic) {
-        if (!SendSysCommandToWindow(hw, SC_RESTORE, err)) ShowWindow(hw, SW_RESTORE);
-    }
+    // 이미 최대화된 상태라면 원래 크기로 복원
+    if (IsZoomed(hw)) {
+        ShowWindowAsync(hw, SW_RESTORE);
 
-    // 이미 최대화 상태면 원래 크기로 되돌림 (방금 최소화에서 복원한 경우는 제외)
-    if (!wasIconic && IsZoomed(hw)) {
-        if (!SendSysCommandToWindow(hw, SC_RESTORE, err)) ShowWindow(hw, SW_RESTORE);
-        SetMainStatus("[" + serial + "] scrcpy 창을 원래 크기로 되돌렸습니다.");
+        SetMainStatus(
+            "[" + serial +
+            "] scrcpy 창을 원래 크기로 복원했습니다."
+        );
         return;
     }
 
-    if (!IsZoomed(hw)) {
-        bool sent = SendSysCommandToWindow(hw, SC_MAXIMIZE, err);
-        if (!sent && err == ERROR_ACCESS_DENIED) {
-            SetMainStatus("[" + serial + "] 최대화 실패: scrcpy 창이 관리자 권한으로 실행 중입니다. DiaScan도 '관리자 권한으로 실행'해 주세요.");
-            return;
-        }
-        if (!IsZoomed(hw)) {
-            // SC_MAXIMIZE가 먹히지 않으면 ShowWindow로 재시도 (최소화→최대화 직전 케이스)
-            ShowWindow(hw, SW_MAXIMIZE);
-        }
-        if (!IsZoomed(hw)) {
-            WINDOWPLACEMENT wp{};
-            wp.length = sizeof(wp);
-            if (GetWindowPlacement(hw, &wp)) {
-                wp.showCmd = SW_SHOWMAXIMIZED;
-                SetWindowPlacement(hw, &wp);
-            }
-        }
-    }
+    // 최소화 또는 일반 상태 모두 최대화 요청
+    ShowWindowAsync(hw, SW_RESTORE);
+    ShowWindowAsync(hw, SW_MAXIMIZE);
 
-    SetWindowPos(hw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    // 창을 앞으로 배치하되 강제 활성화하지 않음
+    SetWindowPos(
+        hw,
+        HWND_TOP,
+        0, 0, 0, 0,
+        SWP_NOMOVE |
+        SWP_NOSIZE |
+        SWP_NOACTIVATE
+    );
 
-    if (IsZoomed(hw)) {
-        SetMainStatus("[" + serial + "] scrcpy 창을 최대화했습니다.");
-    } else {
-        SetMainStatus("[" + serial + "] 최대화 요청을 보냈지만 창이 최대화되지 않았습니다. (오류 코드 " + std::to_string(err) + ")");
-    }
+    SetMainStatus(
+        "[" + serial +
+        "] scrcpy 창 최대화를 요청했습니다."
+    );
 }
 
 // ============================================================================
@@ -2964,8 +2963,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
     case WM_HOTKEY: {
         if (wParam == ID_HOTKEY_FULLSCREEN) {
-            int sel = LvGetSelectedRow(g_app->lvPhones);
-            ToggleMaximizeScrcpyWindow(sel);
+            if (g_app && g_app->lvPhones) {
+                int sel = LvGetSelectedRow(g_app->lvPhones);
+                ToggleMaximizeScrcpyWindow(sel);
+            }
             return 0;
         }
         break;
@@ -3338,7 +3339,18 @@ int RunDiaScanGui(
     UpdateWindow(app.hwndMain);
 
     // NumPad '+' 키 핫키 등록 (선택된 기기 전체화면 토글)
-    RegisterHotKey(app.hwndMain, ID_HOTKEY_FULLSCREEN, 0, VK_ADD);
+    if (!RegisterHotKey(
+            app.hwndMain,
+            ID_HOTKEY_FULLSCREEN,
+            MOD_NOREPEAT,
+            VK_ADD
+        )) {
+        DWORD err = GetLastError();
+        SetMainStatus(
+            "NumPad + 단축키 등록 실패 (오류 코드 " +
+            std::to_string(err) + ")"
+        );
+    }
 
     if (shotMode == GuiShotMode::MainTableDemo) {
         LvSelectSingleRow(app.lvPhones, 2);

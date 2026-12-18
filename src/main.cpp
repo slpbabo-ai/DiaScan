@@ -6,6 +6,10 @@
 
 #include <shellapi.h>
 #include <sstream>
+#include <vector>
+#include <algorithm>
+#include <climits>
+#include <cctype>
 #include <winhttp.h>
 #pragma comment(lib, "winhttp.lib")
 
@@ -41,42 +45,85 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
         return "";
     }
 
-    // TLS 1.2 이상 보안 프로토콜 설정 (GitHub API 접속 필수)
-    DWORD dwProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 |
-                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1 |
-                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1;
+    // TLS 1.2 이상만 사용 (GitHub API 접속 필수)
+    DWORD dwProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
     WinHttpSetOption(hSession, WINHTTP_OPTION_SECURE_PROTOCOLS,
                      &dwProtocols, sizeof(dwProtocols));
 
-    std::wstring apiUrl = L"https://api.github.com/repos/" +
-                          Utf8ToWide(kGitHubOwner) + L"/" +
-                          Utf8ToWide(kGitHubRepo) + L"/releases/latest";
+    std::wstring apiHost = L"api.github.com";
+    std::wstring apiPath =
+        L"/repos/" + Utf8ToWide(kGitHubOwner) +
+        L"/" + Utf8ToWide(kGitHubRepo) +
+        L"/releases/latest";
 
-    HINTERNET hConnect = WinHttpOpenRequest(hSession, L"GET", apiUrl.c_str(),
-                                            nullptr, WINHTTP_NO_REFERER,
-                                            WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                            WINHTTP_FLAG_SECURE);
+    HINTERNET hConnect = WinHttpConnect(
+        hSession,
+        apiHost.c_str(),
+        INTERNET_DEFAULT_HTTPS_PORT,
+        0
+    );
     if (!hConnect) {
         DWORD errCode = GetLastError();
+        WinHttpCloseHandle(hSession);
+        outErr = "WinHttpConnect 실패 (코드 " + std::to_string(errCode) + ")";
+        return "";
+    }
+
+    HINTERNET hRequest = WinHttpOpenRequest(
+        hConnect,
+        L"GET",
+        apiPath.c_str(),
+        nullptr,
+        WINHTTP_NO_REFERER,
+        WINHTTP_DEFAULT_ACCEPT_TYPES,
+        WINHTTP_FLAG_SECURE
+    );
+    if (!hRequest) {
+        DWORD errCode = GetLastError();
+        WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
         outErr = "WinHttpOpenRequest 실패 (코드 " + std::to_string(errCode) + ")";
         return "";
     }
 
-    if (!WinHttpSendRequest(hConnect, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+    if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                             WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
         DWORD errCode = GetLastError();
+        WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
         outErr = "WinHttpSendRequest 실패 (코드 " + std::to_string(errCode) + ")";
         return "";
     }
 
-    if (!WinHttpReceiveResponse(hConnect, nullptr)) {
+    if (!WinHttpReceiveResponse(hRequest, nullptr)) {
         DWORD errCode = GetLastError();
+        WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
         outErr = "WinHttpReceiveResponse 실패 (코드 " + std::to_string(errCode) + ")";
+        return "";
+    }
+
+    // HTTP 상태 코드 확인
+    DWORD dwStatusCode = 0;
+    DWORD dwStatusSize = sizeof(dwStatusCode);
+    if (!WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE,
+                             WINHTTP_HEADER_NAME_BY_INDEX,
+                             &dwStatusCode, &dwStatusSize, WINHTTP_NO_HEADER_INDEX)) {
+        DWORD errCode = GetLastError();
+        WinHttpCloseHandle(hRequest);
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        outErr = "WinHttpQueryHeaders 실패 (코드 " + std::to_string(errCode) + ")";
+        return "";
+    }
+
+    if (dwStatusCode != 200) {
+        WinHttpCloseHandle(hRequest);
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        outErr = "GitHub API HTTP 상태 코드: " + std::to_string(dwStatusCode);
         return "";
     }
 
@@ -84,13 +131,14 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
     std::string body;
     do {
         dwSize = 0;
-        if (!WinHttpQueryDataAvailable(hConnect, &dwSize)) break;
+        if (!WinHttpQueryDataAvailable(hRequest, &dwSize)) break;
         if (dwSize == 0) break;
         std::vector<char> buf(dwSize + 1);
-        if (!WinHttpReadData(hConnect, buf.data(), dwSize, &dwDownloaded)) break;
+        if (!WinHttpReadData(hRequest, buf.data(), dwSize, &dwDownloaded)) break;
         body.append(buf.data(), dwDownloaded);
     } while (dwSize > 0);
 
+    WinHttpCloseHandle(hRequest);
     WinHttpCloseHandle(hConnect);
     WinHttpCloseHandle(hSession);
 
@@ -118,21 +166,94 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
     return body;
 }
 
-// "v" 접두사 제거 후 비교 (GitHub 태그는 "v1.21" 형태)
-static std::string StripVersionPrefix(const std::string& v) {
-    if (!v.empty() && v[0] == 'v') return v.substr(1);
-    return v;
+// 버전 문자열을 숫자 부분으로 분해 (예: "1.23.1" -> [1, 23, 1])
+static bool ParseVersion(
+    const std::string& version,
+    std::vector<unsigned long long>& parts
+) {
+    parts.clear();
+
+    std::string v = version;
+
+    if (!v.empty() && (v[0] == 'v' || v[0] == 'V'))
+        v.erase(0, 1);
+
+    if (v.empty()) return false;
+
+    size_t start = 0;
+
+    while (start < v.size()) {
+        size_t end = v.find('.', start);
+
+        std::string part = v.substr(
+            start,
+            end == std::string::npos
+                ? std::string::npos
+                : end - start
+        );
+
+        if (part.empty()) return false;
+
+        unsigned long long value = 0;
+
+        for (unsigned char c : part) {
+            if (!std::isdigit(c)) return false;
+
+            unsigned digit = c - '0';
+
+            if (value > (ULLONG_MAX - digit) / 10)
+                return false;
+
+            value = value * 10 + digit;
+        }
+
+        parts.push_back(value);
+
+        if (end == std::string::npos)
+            break;
+
+        start = end + 1;
+    }
+
+    return true;
 }
 
 bool IsNewerVersion(const std::string& remote, const std::string& local) {
-    // 간단한 비교: "1.21" > "1.20"
-    std::string r = StripVersionPrefix(remote);
-    std::string l = StripVersionPrefix(local);
-    int r1 = 0, r2 = 0, l1 = 0, l2 = 0;
-    sscanf(r.c_str(), "%d.%d", &r1, &r2);
-    sscanf(l.c_str(), "%d.%d", &l1, &l2);
-    if (r1 != l1) return r1 > l1;
-    return r2 > l2;
+    std::vector<unsigned long long> r, l;
+
+    if (!ParseVersion(remote, r) ||
+        !ParseVersion(local, l))
+        return false;
+
+    size_t count = (std::max)(r.size(), l.size());
+
+    for (size_t i = 0; i < count; ++i) {
+        unsigned long long rv = i < r.size() ? r[i] : 0;
+        unsigned long long lv = i < l.size() ? l[i] : 0;
+
+        if (rv != lv)
+            return rv > lv;
+    }
+
+    return false;  // 동일한 버전
+}
+
+// PE 파일 유효성 검사 (MZ 시그니처)
+static bool IsValidPeFile(const std::wstring& filePath) {
+    HANDLE hFile = CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE)
+        return false;
+
+    DWORD dwRead = 0;
+    char header[2] = {0};
+    if (!ReadFile(hFile, header, 2, &dwRead, nullptr) || dwRead != 2) {
+        CloseHandle(hFile);
+        return false;
+    }
+
+    CloseHandle(hFile);
+    return header[0] == 'M' && header[1] == 'Z';
 }
 
 // 최신 .exe를 다운로드해 현재 실행파일을 교체
@@ -146,14 +267,12 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
         return false;
     }
 
-    // TLS 1.2 이상 보안 프로토콜 설정
-    DWORD dwProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 |
-                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1 |
-                        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1;
+    // TLS 1.2 이상만 사용
+    DWORD dwProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
     WinHttpSetOption(hSession, WINHTTP_OPTION_SECURE_PROTOCOLS,
                      &dwProtocols, sizeof(dwProtocols));
 
-    // URL 파싱 (간단: https://github.com/.../download/...)
+    // URL 파싱
     URL_COMPONENTSW urlComp = {};
     urlComp.dwStructSize = sizeof(urlComp);
     urlComp.dwSchemeLength = -1;
@@ -176,7 +295,7 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
 
     std::wstring path(urlComp.lpszUrlPath, urlComp.dwUrlPathLength);
     if (urlComp.dwExtraInfoLength > 0) {
-        path += L"?";
+        // WinHttpCrackUrl이 반환하는 extra info에는 이미 '?'가 포함됨
         path += std::wstring(urlComp.lpszExtraInfo, urlComp.dwExtraInfoLength);
     }
 
@@ -185,8 +304,6 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
                                             WINHTTP_DEFAULT_ACCEPT_TYPES,
                                             WINHTTP_FLAG_SECURE);
     if (!hRequest) {
-        WinHttpCloseHandle(hConnect);
-        WinHttpCloseHandle(hSession);
         DWORD errCode = GetLastError();
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
@@ -215,10 +332,35 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
         return false;
     }
 
+    // HTTP 상태 코드 확인
+    DWORD dwStatusCode = 0;
+    DWORD dwStatusSize = sizeof(dwStatusCode);
+    if (!WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE,
+                             WINHTTP_HEADER_NAME_BY_INDEX,
+                             &dwStatusCode, &dwStatusSize, WINHTTP_NO_HEADER_INDEX)) {
+        DWORD errCode = GetLastError();
+        WinHttpCloseHandle(hRequest);
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        errOut = "WinHttpQueryHeaders 실패 (코드 " + std::to_string(errCode) + ")";
+        return false;
+    }
+
+    if (dwStatusCode != 200) {
+        WinHttpCloseHandle(hRequest);
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        errOut = "다운로드 HTTP 상태 코드: " + std::to_string(dwStatusCode);
+        return false;
+    }
+
     // 현재 실행파일 경로
     wchar_t exePath[MAX_PATH * 4] = {0};
     GetModuleFileNameW(nullptr, exePath, MAX_PATH * 4);
     std::wstring tmpPath = std::wstring(exePath) + L".new";
+
+    // 임시 파일이 이미 있으면 삭제
+    DeleteFileW(tmpPath.c_str());
 
     HANDLE hFile = CreateFileW(tmpPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                                FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -231,14 +373,24 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
     }
 
     DWORD dwSize = 0, dwDownloaded = 0;
+    bool readOk = true;
     do {
         dwSize = 0;
-        if (!WinHttpQueryDataAvailable(hRequest, &dwSize)) break;
+        if (!WinHttpQueryDataAvailable(hRequest, &dwSize)) {
+            readOk = false;
+            break;
+        }
         if (dwSize == 0) break;
         std::vector<char> buf(dwSize);
-        if (!WinHttpReadData(hRequest, buf.data(), dwSize, &dwDownloaded)) break;
+        if (!WinHttpReadData(hRequest, buf.data(), dwSize, &dwDownloaded)) {
+            readOk = false;
+            break;
+        }
         DWORD wr = 0;
-        WriteFile(hFile, buf.data(), dwDownloaded, &wr, nullptr);
+        if (!WriteFile(hFile, buf.data(), dwDownloaded, &wr, nullptr) || wr != dwDownloaded) {
+            readOk = false;
+            break;
+        }
     } while (dwSize > 0);
 
     CloseHandle(hFile);
@@ -246,19 +398,50 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
     WinHttpCloseHandle(hConnect);
     WinHttpCloseHandle(hSession);
 
+    if (!readOk) {
+        DeleteFileW(tmpPath.c_str());
+        errOut = "다운로드 도중 데이터 읽기/쓰기 실패";
+        return false;
+    }
+
+    // 다운로드된 파일 크기 확인
+    WIN32_FILE_ATTRIBUTE_DATA fad;
+    if (!GetFileAttributesExW(tmpPath.c_str(), GetFileExInfoStandard, &fad)) {
+        DeleteFileW(tmpPath.c_str());
+        errOut = "다운로드 파일 속성 확인 실패";
+        return false;
+    }
+    if (fad.nFileSizeLow == 0 && fad.nFileSizeHigh == 0) {
+        DeleteFileW(tmpPath.c_str());
+        errOut = "다운로드 파일이 비어있음";
+        return false;
+    }
+
+    // PE 헤더 검증 (MZ)
+    if (!IsValidPeFile(tmpPath)) {
+        DeleteFileW(tmpPath.c_str());
+        errOut = "다운로드 파일 PE 헤더 검증 실패 (손상된 파일)";
+        return false;
+    }
+
     // 현재 exe를 .old로 옮기고 새 파일을 교체
     std::wstring oldPath = std::wstring(exePath) + L".old";
     DeleteFileW(oldPath.c_str());
+
     if (!MoveFileW(exePath, oldPath.c_str())) {
         errOut = "기존 exe 이동 실패";
+        DeleteFileW(tmpPath.c_str());
         return false;
     }
+
     if (!MoveFileW(tmpPath.c_str(), exePath)) {
         // 복구 시도
         MoveFileW(oldPath.c_str(), exePath);
+        DeleteFileW(tmpPath.c_str());
         errOut = "새 exe 교체 실패";
         return false;
     }
+
     DeleteFileW(oldPath.c_str());
 
     return true;
