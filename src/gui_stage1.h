@@ -14,5 +14,7 @@ int RunDiaScanGui(
     const std::wstring& runtimeDir,
     GuiShotMode shotMode = GuiShotMode::None,
     const std::wstring& demoImgPath = L"",
-    const std::wstring& outShotPath = L""
+    const std::wstring& outShotPath = L"",
+    bool checkForUpdate = false,
+    const std::string& latestVersion = ""
 );

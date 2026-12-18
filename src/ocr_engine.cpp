@@ -182,14 +182,9 @@ bool OcrEngine::Init(const std::wstring& runtimeDir, std::string& errOut) {
 
     ready_ = true;
 
-    // 템플릿 매칭용 숫자 이미지 로드 (실패해도 Tesseract는 그대로 사용)
-    std::wstring tmplDir = runtimeDir + L"\\templates";
-    if (DirExistsW(tmplDir)) {
-        std::string tmplErr;
-        if (LoadTemplates(tmplDir, tmplErr)) {
-            useTemplateMatching_ = true;
-        }
-    }
+    // 템플릿 매칭 미사용: Tesseract OCR만으로 자동 인식
+    // 템플릿이 필요하면 SetTemplateMatching(true)로 직접 켜야 함
+    useTemplateMatching_ = false;
 
     return true;
 }
@@ -292,32 +287,8 @@ DiaOcrResult OcrEngine::RecognizeDiamond(
         tessRes.elapsed_ms = ElapsedMsSince(t0);
     }
 
-    // 2) 템플릿 매칭 (템플릿이 로드된 경우)
-    DiaOcrResult tmplRes;
-    if (useTemplateMatching_ && !templates_.empty()) {
-        tmplRes = RecognizeByTemplate(rawDiaCrop, upscaleFactor, primaryMode, threshold, outUsedGray, outUsedPreviewBgra);
-        // 템플릿만으로는 높은 신뢰도(90 이상)만 단독 채택
-        if (tmplRes.ok && tmplRes.confidence < 90) tmplRes.ok = false;
-    }
-
-    // 3) 교차검증
-    if (tessRes.ok && tmplRes.ok) {
-        if (tessRes.numeric_value == tmplRes.numeric_value) {
-            // 둘 다 일치 -> 채택, 신뢰도는 큰 값 사용
-            best = tessRes;
-            best.confidence = std::max(tessRes.confidence, tmplRes.confidence);
-            best.raw_text = tessRes.raw_text + " / " + tmplRes.raw_text;
-        } else {
-            // 불일치 -> 보류 (diaValid=false로 처리: 호출 측에서 숫자 형식 검사로 걸러짐)
-            best.ok = false;
-            best.raw_text = tessRes.raw_text + " != " + tmplRes.raw_text;
-            best.confidence = std::max(tessRes.confidence, tmplRes.confidence);
-        }
-    } else if (tessRes.ok) {
-        best = tessRes;
-    } else if (tmplRes.ok) {
-        best = tmplRes;
-    }
+    // 템플릿 매칭 미사용: Tesseract OCR만으로 자동 인식
+    best = tessRes;
 
     best.elapsed_ms = ElapsedMsSince(t0);
     return best;

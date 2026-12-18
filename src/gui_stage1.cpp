@@ -57,6 +57,8 @@ enum MainCtrlId : int {
     IDM_CTX_SERVER  = 1303,
     IDM_CTX_SCAN    = 1304,
     IDM_CTX_BRING   = 1305,
+
+    ID_HOTKEY_FULLSCREEN = 1401,  // NumPad '+' 키 → 선택된 기기 전체화면
     IDM_CTX_DEL     = 1306
 };
 
@@ -2954,6 +2956,15 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         break;
     }
 
+    case WM_HOTKEY: {
+        if (wParam == ID_HOTKEY_FULLSCREEN) {
+            int sel = LvGetSelectedRow(g_app->lvPhones);
+            ToggleMaximizeScrcpyWindow(sel);
+            return 0;
+        }
+        break;
+    }
+
     case WM_KEYDOWN: {
         if (wParam == VK_ESCAPE && g_app->pickingScrcpyWin) {
             g_app->pickingScrcpyWin = false;
@@ -3189,6 +3200,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         return 0;
 
     case WM_DESTROY:
+        UnregisterHotKey(hwnd, ID_HOTKEY_FULLSCREEN);
         if (g_app->hwndHighlight) {
             DestroyWindow(g_app->hwndHighlight);
             g_app->hwndHighlight = nullptr;
@@ -3318,6 +3330,9 @@ int RunDiaScanGui(
 
     ShowWindow(app.hwndMain, nCmdShow);
     UpdateWindow(app.hwndMain);
+
+    // NumPad '+' 키 핫키 등록 (선택된 기기 전체화면 토글)
+    RegisterHotKey(app.hwndMain, ID_HOTKEY_FULLSCREEN, 0, VK_ADD);
 
     if (shotMode == GuiShotMode::MainTableDemo) {
         LvSelectSingleRow(app.lvPhones, 2);
