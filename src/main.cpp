@@ -38,7 +38,8 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
     outTagName.clear();
     outDownloadUrl.clear();
 
-    HINTERNET hSession = WinHttpOpen(APP_USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    // 프록시 우회하여 직접 연결 (브라우저는 열리지만 WinHTTP가 프록시로 DNS 실패할 때 대비)
+    HINTERNET hSession = WinHttpOpen(APP_USER_AGENT, WINHTTP_ACCESS_TYPE_NO_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {
         outErr = "WinHttpOpen 실패";
@@ -261,7 +262,8 @@ static bool IsValidPeFile(const std::wstring& filePath) {
 bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOut) {
     errOut.clear();
 
-    HINTERNET hSession = WinHttpOpen(APP_USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    // 프록시 우회하여 직접 연결
+    HINTERNET hSession = WinHttpOpen(APP_USER_AGENT, WINHTTP_ACCESS_TYPE_NO_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {
         errOut = "WinHttpOpen 실패";
