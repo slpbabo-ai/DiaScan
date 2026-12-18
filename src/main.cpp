@@ -57,14 +57,6 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
         L"/" + Utf8ToWide(kGitHubRepo) +
         L"/releases/latest";
 
-    // WinHTTP 디버그: 전달되는 호스트 주소 확인
-    {
-        std::wstring debugMsg = L"WinHTTP 디버그\n";
-        debugMsg += L"접속 호스트: [" + apiHost + L"]\n";
-        debugMsg += L"접속 경로: [" + apiPath + L"]";
-        MessageBoxW(nullptr, debugMsg.c_str(), L"DiaScan 업데이트 디버그", MB_OK | MB_ICONINFORMATION);
-    }
-
     HINTERNET hConnect = WinHttpConnect(
         hSession,
         apiHost.c_str(),
@@ -73,12 +65,6 @@ std::string FetchLatestReleaseInfo(std::string& outTagName, std::string& outDown
     );
     if (!hConnect) {
         DWORD errCode = GetLastError();
-
-        wchar_t msg[256];
-        swprintf_s(msg, L"WinHttpConnect 실패\n오류 코드: %lu\n호스트: %s", errCode, apiHost.c_str());
-
-        MessageBoxW(nullptr, msg, L"DiaScan 업데이트 오류", MB_ICONERROR);
-
         WinHttpCloseHandle(hSession);
         outErr = "WinHttpConnect 실패 (코드 " + std::to_string(errCode) + ")";
         return "";
@@ -302,11 +288,14 @@ bool DownloadAndInstallUpdate(const std::string& downloadUrl, std::string& errOu
         return false;
     }
 
-    HINTERNET hConnect = WinHttpConnect(hSession, urlComp.lpszHostName, urlComp.nPort, 0);
+    // WinHttpCrackUrl의 구성요소 포인터는 길이로만 구분되며 null 종료가 보장되지 않음.
+    // WinHttpConnect는 null 종료 호스트 문자열을 요구하므로 명시적으로 복사한다.
+    std::wstring downloadHost(urlComp.lpszHostName, urlComp.dwHostNameLength);
+    HINTERNET hConnect = WinHttpConnect(hSession, downloadHost.c_str(), urlComp.nPort, 0);
     if (!hConnect) {
         DWORD errCode = GetLastError();
         WinHttpCloseHandle(hSession);
-        errOut = "WinHttpConnect 실패 (코드 " + std::to_string(errCode) + ")";
+        errOut = "WinHttpConnect 실패 (코드 " + std::to_string(errCode) + ", 호스트: " + WideToUtf8(downloadHost) + ")";
         return false;
     }
 
